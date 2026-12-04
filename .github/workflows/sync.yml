@@ -1,0 +1,74 @@
+name: sync
+
+# ===============================================================
+# 签到台代码同步
+#
+# 从上游 chevy222/app-cf-checkin 拉最新 release，
+# 部署到 Cloudflare 上的 checkin Worker。
+#
+# 这个任务对延迟不敏感（6 小时周期），GitHub 自带 cron 够用。
+# 外部触发是可选的兜底。
+#
+# ⚠️ 它会整文件覆盖 checkin
+#    如果你自己改过 checkin 的代码，记得关掉这个任务，
+#    否则改动会在 6 小时内被上游版本冲掉。
+#
+# 需要的 Secrets：
+#   CF_API_TOKEN     Cloudflare API Token（Workers Scripts:Edit）
+#   CF_ACCOUNT_ID    账号 ID
+#   CHECKIN_KV_ID    checkin 的 KV 命名空间 id（部署时要绑回去）
+#   SYNC_KV_ID       本任务记录 last_tag 的 KV id
+#   SYNC_KEY         手动触发口令（可选）
+# ===============================================================
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: '强制重新部署（忽略 last_tag）'
+        required: false
+        default: '0'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cf-checkin-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 配置 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: 执行同步
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CHECKIN_KV_ID: ${{ secrets.CHECKIN_KV_ID }}
+          SYNC_KV_ID: ${{ secrets.SYNC_KV_ID }}
+          SYNC_KEY: ${{ secrets.SYNC_KEY }}
+        run: node run.mjs
+
+      - name: 心跳上报
+        if: always()
+        continue-on-error: true
+        run: |
+          URL="${{ secrets.HEALTHCHECKS_URL }}"
+          [ -z "$URL" ] && exit 0
+          if [ "${{ job.status }}" = "success" ]; then
+            curl -fsS -m 10 "$URL" || true
+          else
+            curl -fsS -m 10 "$URL/fail" || true
+          fi

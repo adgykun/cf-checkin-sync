@@ -1,0 +1,31 @@
+﻿# ==============================================================
+# ⚠️ 本 Worker 已迁到 GitHub Actions，Cloudflare 上已删除。
+#    cron 由 cron-job.org 外部触发 workflow_dispatch。
+#    本文件保留仅供需要时回滚到 Cloudflare 部署。
+# ==============================================================
+
+name = "cf-checkin-sync"
+main = "index.js"
+compatibility_date = "2026-11-14"
+
+# ---------------------------------------------------------------
+# 定时从上游拉取 checkin 最新代码并覆盖部署
+#
+# ⚠️ 注意：这个 Worker 会把 checkin 整文件覆盖掉。
+# 如果你在 cf-workers/checkin 里做了自定义修改，必须停掉本 Worker，
+# 否则改动会在 6 小时内被上游版本冲掉。
+# ---------------------------------------------------------------
+[triggers]
+crons = ["17 */6 * * *"]
+
+# ---------------------------------------------------------------
+# secret：
+#   CF_API_TOKEN   Cloudflare API Token（需要 Workers Scripts:Edit）
+#   CF_ACCOUNT_ID  账号 ID
+#   UPSTREAM_URL   上游 checkin 代码地址
+#
+# 关掉自动同步：
+#   wrangler triggers deploy  # 或直接在控制台删掉 cron
+# ---------------------------------------------------------------
+[vars]
+# 想暂停同步又不删 Worker：把 crons 注释掉再 wrangler deploy
