@@ -143,6 +143,31 @@ curl -X PUT https://api.cron-job.org/jobs \
 wrangler kv namespace list
 ```
 
+## 失败通知
+
+同步失败时自动推飞书。
+
+**常见失败原因**：
+
+| 原因 | 表现 |
+|---|---|
+| 上游没发 release | `无法取得最新 tag` |
+| 下载 worker.js 失败 | `下载 worker.js 失败 404` |
+| CF token 失效 | `上传失败 HTTP 403` |
+| `CHECKIN_KV_ID` 配错 | 部署成功但签到全挂（这个不会让 workflow 失败，要另查） |
+
+实现是根目录的 `notify.sh`，在 workflow 的 `if: failure()` 步骤里调用。
+
+**两个坑**：
+
+- **飞书失败时也返回 HTTP 200**，真正要看响应体里的 `code` 字段。
+  `{"code":0}` 是成功，`{"code":9499}` 是失败。只判断 HTTP 状态码会把失败当成功。
+- **JSON 转义不能依赖 python3**。最初用 `python3 -c 'json.dumps(...)'`，
+  本地 Git bash 没有它，转义直接失败，飞书回 9499 Bad Request。
+  现在改成纯 bash 字符串替换，零依赖。
+
+通知失败不影响主任务 —— `notify.sh` 退出码永远是 0。
+
 ## 出问题怎么查
 
 **一直 skipped**：说明 `last_tag` 已经是最新的。想强制部署用 `force=1`。
